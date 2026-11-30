@@ -30,4 +30,4 @@ The Fool is a Joker with a 10% chance per tableau slot in guardian encounters. I
 | Con | Recover | Restore 1 HP, up to 10. |
 | Cha | Dazzle | In Ancient Ruins, block the next stack addition. Against guardians, block damage on the next draw. |
 
-Each power rolls a cost of 1 to 6 energy of its own suit at the start of a run and keeps that cost for the whole run. Powers leave the active card in place. Clearing an encounter restores up to 3 HP and advances to an encounter with newly shuffled decks.
+Each power spends a fixed amount of its own suit’s energy (Str 1, Int 2, Wis 3, Dex 3, Con 1, Cha 2). Powers leave the active card in place. Clearing an encounter restores up to 3 HP and advances to an encounter with newly shuffled decks.

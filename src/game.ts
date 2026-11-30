@@ -3,12 +3,12 @@ export type Suit = typeof suits[number]
 export const maxHp = 10
 export const columns = 7
 export const powers = {
-  str: { label: 'Str', name: 'Strike', detail: 'Remove an exposed card and gain 1 energy of its suit.' },
-  int: { label: 'Int', name: 'Cleave', detail: 'Move the top half of the leftmost longest stack to the first empty column. Round down for odd stacks.' },
-  wis: { label: 'Wis', name: 'Perceive', detail: 'Reveal the nearest hidden card in each stack that has one.' },
-  dex: { label: 'Dex', name: 'Equip', detail: 'Give another suit 1 energy.' },
-  con: { label: 'Con', name: 'Recover', detail: 'Restore 1 HP.' },
-  cha: { label: 'Cha', name: 'Dazzle', detail: 'Block the next draw’s stack addition in Ancient Ruins or damage in a guardian encounter.' },
+  str: { label: 'Str', name: 'Strike', cost: 1, detail: 'Remove an exposed card and gain 1 energy of its suit.' },
+  int: { label: 'Int', name: 'Cleave', cost: 2, detail: 'Move the top half of the leftmost longest stack to the first empty column. Round down for odd stacks.' },
+  wis: { label: 'Wis', name: 'Perceive', cost: 3, detail: 'Reveal the nearest hidden card in each stack that has one.' },
+  dex: { label: 'Dex', name: 'Equip', cost: 3, detail: 'Give another suit 1 energy.' },
+  con: { label: 'Con', name: 'Recover', cost: 1, detail: 'Restore 1 HP.' },
+  cha: { label: 'Cha', name: 'Dazzle', cost: 2, detail: 'Block the next draw’s stack addition in Ancient Ruins or Treasure Chest, or damage in a guardian encounter.' },
 } as const
 
 type Encounter = {
@@ -18,22 +18,24 @@ type Encounter = {
   filledColumns: number
   damage: number
   door?: boolean
+  lock?: boolean
   layout?: 'ruins'
 }
 export const encounters: readonly Encounter[] = [
   { name: 'Ancient Ruins', art: 'ancient-ruins', rows: 2, filledColumns: 7, damage: 0, layout: 'ruins' },
   { name: 'The Brass Sentinel', art: 'sentinel', rows: 4, filledColumns: 5, damage: 1 },
+  { name: 'Treasure Chest', art: 'treasure-chest', rows: 2, filledColumns: 7, damage: 0, layout: 'ruins', lock: true },
   { name: 'The Tide Keeper', art: 'keeper', rows: 5, filledColumns: 5, damage: 2 },
   { name: 'The Eclipse Regent', art: 'regent', rows: 6, filledColumns: 5, damage: 2 },
   { name: 'The Obsidian Wyrm', art: 'wyrm', rows: 7, filledColumns: 5, damage: 3 },
 ]
 
 export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
-export type CardModifier = 'shield' | 'drop' | 'bomb'
-export type Joker = 'fool' | 'door'
+export type CardModifier = 'shield' | 'drop' | 'flame' | 'coin'
+export type Joker = 'fool' | 'door' | 'lock'
 type CardBase = { id: string; revealed: boolean }
-type SuitedCard = CardBase & { suit: Suit; rank: Rank; modifier?: CardModifier; joker?: never }
-export type Card = SuitedCard | (CardBase & { joker: 'fool'; modifier?: never })
+type SuitedCard = CardBase & { suit: Suit; rank: Rank; modifier?: CardModifier; flameUncovered?: boolean; openingTableau?: boolean; joker?: never }
+export type Card = SuitedCard | (CardBase & { joker: 'fool' | 'lock'; modifier?: never })
   | (CardBase & { joker: 'door'; opened?: boolean; modifier?: never })
 export type TargetPower = 'str'
 export type Game = {
@@ -44,7 +46,6 @@ export type Game = {
   streak: number
   best: number
   energy: Record<Suit, number>
-  powerCosts: Record<Suit, number>
   stock: SuitedCard[]
   scenarioDeck: SuitedCard[]
   tableau: Card[][]
@@ -85,21 +86,25 @@ function shuffle(deck: SuitedCard[], random: () => number) {
 
 function deal(stage: number, random: () => number) {
   const scenarioDeck = shuffle(makeDeck().map(card => ({ ...card, id: `scenario-${card.id}` })), random)
-  const { rows, filledColumns, door, layout } = encounters[stage]
+  const { rows, filledColumns, door, layout, lock } = encounters[stage]
   const firstFilledColumn = (columns - filledColumns) / 2
-  const doorIndex = layout === 'ruins'
+  const specialIndex = layout === 'ruins'
     ? Math.floor(random() * filledColumns) * rows
     : door && stage + 1 < encounters.length ? Math.floor(random() * rows * filledColumns) : -1
-  const foolChance = 10
-  const shieldChance = 20
-  const dropChance = 20
+  const foolChance = 5
+  const shieldChance = 10
+  const dropChance = 10
   const tableau = Array.from({ length: columns }, (_, column) => {
     const filledColumn = column - firstFilledColumn
     if (filledColumn < 0 || filledColumn >= filledColumns) return []
     return scenarioDeck.splice(0, rows).map((card, depth): Card => {
-      if (filledColumn * rows + depth === doorIndex) return { id: 'door', joker: 'door', revealed: false }
+      if (filledColumn * rows + depth === specialIndex) {
+        const joker = lock ? 'lock' : 'door'
+        return { id: joker, joker, revealed: false }
+      }
+      if (lock) card.openingTableau = true
       if (layout === 'ruins') {
-        if (depth === 0) card.modifier = 'bomb'
+        if (depth === 0) card.modifier = 'flame'
         return card
       }
       const roll = random() * 100
@@ -131,8 +136,7 @@ function deal(stage: number, random: () => number) {
 }
 
 export function newGame(random = Math.random): Game {
-  const powerCosts = Object.fromEntries(suits.map(suit => [suit, 1 + Math.floor(random() * 6)])) as Game['powerCosts']
-  return { ...deal(0, random), stage: 0, hp: maxHp, gold: 0, best: 0, powerCosts }
+  return { ...deal(0, random), stage: 0, hp: maxHp, gold: 0, best: 0 }
 }
 
 export function top(game: Game, column: number) {
@@ -140,7 +144,7 @@ export function top(game: Game, column: number) {
 }
 
 export function canMatch(game: Game, card: Card) {
-  return game.phase === 'battle' && ranksMatch(game.active, card)
+  return game.phase === 'battle' && (card.modifier === 'coin' || ranksMatch(game.active, card))
 }
 
 function hasCleaveMove(game: Game) {
@@ -155,27 +159,31 @@ function nextCoveredCard(stack: Card[]) {
 
 export function canPower(game: Game, suit: Suit) {
   if (game.phase !== 'battle') return false
-  if (game.energy[suit] < game.powerCosts[suit]) return false
+  if (game.energy[suit] < powers[suit].cost) return false
   switch (suit) {
     case 'str': return hasStrikeTarget(game)
     case 'int': return hasCleaveMove(game)
     case 'wis': return game.tableau.some(nextCoveredCard)
     case 'con': return game.hp < maxHp
     case 'dex': return true
-    case 'cha': return !game.dazzled && game.scenarioDeck.length > 0 && drawPile(game).length > 0
+    case 'cha': {
+      const { damage, layout } = encounters[game.stage]
+      return (layout === 'ruins' || damage > 0) && !game.dazzled && game.scenarioDeck.length > 0 && drawPile(game).length > 0
+    }
   }
 }
 
 function hasStrikeTarget(game: Game) {
-  return game.tableau.some(stack => stack.length > 0)
+  return game.tableau.some(stack => stack.length > 0 && stack.at(-1)?.joker !== 'lock')
 }
 
 export function canTarget(game: Game, suit: TargetPower, column: number) {
-  return canPower(game, suit) && Boolean(top(game, column))
+  const card = top(game, column)
+  return canPower(game, suit) && Boolean(card && card.joker !== 'lock')
 }
 
 function settle(game: Game) {
-  const trades = Math.floor(game.energy.dex / game.powerCosts.dex)
+  const trades = Math.floor(game.energy.dex / powers.dex.cost)
   if (game.hp <= 0) {
     game.phase = 'defeat'
     game.notice = 'You ran out of HP.'
@@ -184,27 +192,50 @@ function settle(game: Game) {
   } else if (game.tableau.every(stack => !stack.length || (stack.length === 1 && stack[0].joker === 'door' && stack[0].opened))) {
     game.phase = game.stage === encounters.length - 1 ? 'victory' : 'clear'
     game.notice = 'Every column cleared.'
-  } else if (!drawPile(game).length && !(hasStrikeTarget(game) && game.energy.str + trades >= game.powerCosts.str) &&
-    !(hasCleaveMove(game) && game.energy.int + trades >= game.powerCosts.int) &&
+  } else if (!drawPile(game).length && !(hasStrikeTarget(game) && game.energy.str + trades >= powers.str.cost) &&
+    !(hasCleaveMove(game) && game.energy.int + trades >= powers.int.cost) &&
     !game.tableau.some(stack => stack.length && canMatch(game, stack[stack.length - 1]))) {
     game.phase = 'defeat'
     game.notice = 'No stock or playable cards remain.'
   }
 }
 
-function finishTurn(game: Game) {
-  const bombs = game.tableau.filter(stack => stack.at(-1)?.modifier === 'bomb').length
-  if (bombs) {
-    game.hp = Math.max(0, game.hp - bombs)
-    game.notice += ` ${bombs === 1 ? 'Bomb' : 'Bombs'} cost ${bombs} HP.`
+function finishTurn(game: Game, drew = false) {
+  let flameDamage = 0
+  for (const stack of game.tableau) {
+    const card = stack.at(-1)
+    if (card?.modifier !== 'flame') continue
+    if (drew || !card.flameUncovered) flameDamage++
+    card.flameUncovered = true
+  }
+  if (flameDamage) {
+    game.hp = Math.max(0, game.hp - flameDamage)
+    game.notice += ` ${flameDamage === 1 ? 'Flame' : 'Flames'} cost ${flameDamage} HP.`
   }
   settle(game)
 }
 
+function rewardCard(game: Game, card: Card) {
+  if (card.joker) return
+  game.energy[card.suit]++
+  if (card.modifier === 'coin') {
+    delete card.modifier
+    game.gold++
+    game.notice += ' +1 gold.'
+  }
+}
+
 function playAsActive(game: Game, card: Card) {
-  if (!card.joker) game.energy[card.suit]++
   game.spent.push(game.active)
   game.active = card
+}
+
+function unlockChest(game: Game) {
+  for (const card of game.tableau.flat()) {
+    if (card.joker || !card.openingTableau) continue
+    card.modifier = 'coin'
+    delete card.flameUncovered
+  }
 }
 
 function breakShield(game: Game, card: Card) {
@@ -223,28 +254,39 @@ export function match(game: Game, column: number) {
     game.notice = 'The Door opened.'
     return true
   }
+  if (card.joker === 'lock') {
+    game.tableau[column].pop()
+    unlockChest(game)
+    game.gold++
+    game.notice = 'The Treasure Chest opened. +1 gold.'
+    finishTurn(game)
+    return true
+  }
   if (breakShield(game, card)) {
     game.spent.push(game.active)
     game.active = { ...card, id: `shield-copy-${card.id}` }
     finishTurn(game)
     return true
   }
+  const matched = ranksMatch(game.active, card)
   game.tableau[column].pop()
   if (card.joker === 'door') {
     game.notice = 'The Door opened.'
   } else {
     playAsActive(game, card)
-    game.notice = card.joker === 'fool' ? 'The Fool can match any card.' : 'Matched.'
+    game.notice = card.joker === 'fool' ? 'The Fool can match any card.' : matched ? 'Matched.' : 'Collected a Gold card.'
   }
-  game.streak++
+  game.streak = matched ? game.streak + 1 : 0
   game.best = Math.max(game.best, game.streak)
   if (card.modifier === 'drop') {
     delete card.modifier
     game.hp = Math.max(0, game.hp - 1)
     game.notice = 'Matched. Blood drop cost 1 HP.'
-  } else if (card.modifier === 'bomb') {
+  } else if (card.modifier === 'flame') {
     delete card.modifier
+    delete card.flameUncovered
   }
+  rewardCard(game, card)
   const goldEarned = Math.max(0, game.streak - 5)
   if (goldEarned) {
     game.gold += goldEarned
@@ -266,22 +308,30 @@ export function draw(game: Game, random = Math.random) {
   const { damage, layout } = encounters[game.stage]
   const blocked = game.dazzled
   game.dazzled = false
-  if (!blocked) game.hp = Math.max(0, game.hp - damage)
+  const healed = damage < 0 ? Math.max(0, Math.min(-damage, maxHp - game.hp)) : 0
+  if (damage < 0) game.hp += healed
+  else if (!blocked) game.hp = Math.max(0, game.hp - damage)
   playAsActive(game, card)
   if (layout === 'ruins') {
     game.notice = blocked ? 'Dazzle blocked the stack addition.' : 'Drew a card.'
     const scenarioCard = blocked ? undefined : game.scenarioDeck.pop()
     if (scenarioCard) {
-      const destinations = game.tableau.map((_, column) => column).filter(column => top(game, column)?.joker !== 'door')
+      const destinations = game.tableau.map((_, column) => column).filter(column => {
+        const exposed = top(game, column)
+        return exposed?.joker !== 'door' && exposed?.joker !== 'lock'
+      })
       const column = destinations[Math.floor(random() * destinations.length)]
       game.tableau[column].push(scenarioCard)
-      game.energy[scenarioCard.suit]++
       game.notice += ` Added a scenario card to column ${column + 1}.`
+      game.energy[scenarioCard.suit]++
     }
+  } else if (damage < 0) {
+    game.notice = healed ? `Drew a card and restored ${healed} HP.` : 'Drew a card. HP is full.'
   } else {
     game.notice = blocked ? 'Dazzle blocked the damage.' : `The guardian hit for ${damage} HP.`
   }
-  finishTurn(game)
+  game.energy[card.suit]++
+  finishTurn(game, true)
   return true
 }
 
@@ -296,13 +346,12 @@ export function cast(game: Game, suit: Suit, column?: number) {
       ? 'Dazzle will block the stack addition on your next draw.'
       : 'Dazzle will block damage on your next draw.'
   } else if (suit === 'str') {
-    if (column === undefined) return false
-    const card = top(game, column)
-    if (!card) return false
+    if (column === undefined || !canTarget(game, suit, column)) return false
+    const card = top(game, column)!
     if (!breakShield(game, card)) {
       game.tableau[column].pop()
-      if (!card.joker) game.energy[card.suit]++
       game.notice = 'Strike removed the selected card.'
+      rewardCard(game, card)
     }
   } else if (suit === 'int') {
     const longest = game.tableau.reduce((leftmost, stack) => stack.length > leftmost.length ? stack : leftmost)
@@ -317,14 +366,14 @@ export function cast(game: Game, suit: Suit, column?: number) {
     }
     game.notice = 'Perceive revealed the next hidden card in each stack.'
   }
-  game.energy[suit] -= game.powerCosts[suit]
+  game.energy[suit] -= powers[suit].cost
   finishTurn(game)
   return true
 }
 
 export function equip(game: Game, suit: Suit) {
   if (suit === 'dex' || !canPower(game, 'dex')) return false
-  const cost = game.powerCosts.dex
+  const cost = powers.dex.cost
   game.energy.dex -= cost
   game.energy[suit]++
   game.notice = `Equip spent ${cost} Dex to add 1 ${powers[suit].label} energy.`

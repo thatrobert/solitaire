@@ -87,9 +87,17 @@ main { display: grid; gap: 9px; }
     linear-gradient(0deg, #141226e8, transparent 60%), var(--scene) center 49% / cover;
   image-rendering: pixelated;
 }
-.encounter h2 {
+.encounter-heading {
   align-self: start;
+  min-width: 0;
+}
+.encounter h2 {
   font: 400 clamp(.56rem, 2.6vw, .9rem)/1.55 var(--pixel);
+  text-shadow: 2px 2px var(--shade);
+}
+.encounter-subheading {
+  margin: 4px 0 0;
+  font: 400 clamp(.85rem, 2.5vw, 1.05rem)/1.15 var(--text);
   text-shadow: 2px 2px var(--shade);
 }
 .intent {
@@ -191,7 +199,8 @@ svg { display: block; width: 100%; height: auto; }
 .card-modifier { position: absolute; inset: auto 0 2px; width: clamp(8px, 22%, 14px); margin-inline: auto; }
 .card-modifier.shield { color: #35516d; }
 .card-modifier.drop { color: #a61120; }
-.card-modifier.bomb { color: #382b43; }
+.card-modifier.flame { color: #ad3d12; }
+.card-modifier.coin { color: #845719; }
 .match { border-color: #ffdd87; box-shadow: inset 0 0 0 2px #ffe8bd, 0 0 0 1px #ffdd87, 0 0 9px #ffca6577; }
 .target { border-color: #d3b1ff; box-shadow: inset 0 0 0 2px #ffe8bd, 0 0 0 1px #d3b1ff, 0 0 9px #c99bff99; }
 .muted-card { filter: brightness(.76) saturate(.8); }

@@ -37,6 +37,10 @@ const jokerArt: Record<Joker, { label: string; path: string }> = {
     label: 'Door',
     path: 'M3 22V10a9 9 0 0 1 18 0v12zM6.5 22V10a5.5 5.5 0 0 1 11 0v12M12 4.5V22m3-8h.2',
   },
+  lock: {
+    label: 'Lock',
+    path: 'M6 10V7a6 6 0 0 1 12 0v3M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm7 7v2m0-5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
+  },
 }
 
 function cardIcon(card: Card) {
@@ -48,13 +52,13 @@ function cardIcon(card: Card) {
 const modifierIcons: Record<CardModifier, { label: string; path: string }> = {
   shield: { label: 'Shield', path: 'M12 2 3 5v6c0 5.5 3.5 9.1 9 11 5.5-1.9 9-5.5 9-11V5z' },
   drop: { label: 'Blood drop', path: 'M12 1C10 5.7 4.5 11.3 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 11.3 14 5.7 12 1z' },
-  bomb: { label: 'Bomb', path: 'M12 7V5h3.2c.5-2.5 2.6-4 5.3-4v2c-1.6 0-2.6.7-3 2H19v3.6c1.9 1.5 3 3.8 3 6.4a8.5 8 0 1 1-10-8z' },
+  flame: { label: 'Flame', path: 'M13 1c1 5-3 6-3 10-2-1-3-3-3-5-4 5-5 8-4 11a9 9 0 0 0 18-2c0-4-3-8-8-14zm-1 21c-3 0-4-3-3-5 1-2 3-3 4-5 0 3 3 4 3 6a4 4 0 0 1-4 4z' },
+  coin: { label: 'Coin', path: 'M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm-1 4h2v2h3v2h-5a1 1 0 0 0 0 2h2a3 3 0 0 1 0 6v2h-2v-2H8v-2h5a1 1 0 0 0 0-2h-2a3 3 0 0 1 0-6z' },
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const dialogs = document.querySelector<HTMLDivElement>('#dialogs')!
-const saveKey = 'gate-nine-v1'
-const legacyEncounterArts = ['sentinel', 'keeper', 'regent', 'wyrm']
+const saveKey = 'gate-nine-v4'
 let game = newGame()
 let target: TargetPower | 'dex' | undefined
 let powerInfo: Suit | undefined
@@ -62,44 +66,14 @@ let powerInfo: Suit | undefined
 try {
   const raw = localStorage.getItem(saveKey)
   if (raw) {
-    type LegacyFields = 'gold' | 'dazzled' | 'powerCosts' | 'scenarioDeck'
-    const { encounterArt, ...saved } = JSON.parse(raw, (key, value) => {
-      if (key === 'suit' && value === 'chr') return 'cha'
-      if (key === 'id' && typeof value === 'string' && value.startsWith('chr-')) return `cha-${value.slice(4)}`
-      if ((key === 'energy' || key === 'powerCosts') && value?.chr !== undefined) {
-        const { chr, ...counts } = value
-        return { ...counts, cha: counts.cha ?? chr }
-      }
-      return value
-    }) as Omit<Game, LegacyFields> & Partial<Pick<Game, LegacyFields>> & { encounterArt?: string }
-    const savedArt = encounterArt ?? legacyEncounterArts[saved.stage]
-    const stage = encounters.findIndex(encounter => encounter.art === savedArt)
-    if (saved.tableau?.length === columns && stage >= 0 && saved.active && saved.spent && saved.energy) {
-      game = {
-        ...saved,
-        stage,
-        scenarioDeck: saved.scenarioDeck ?? saved.stock.map(card => ({ ...card, id: `scenario-${card.id}` })),
-        gold: saved.gold ?? 0,
-        dazzled: saved.dazzled ?? false,
-        powerCosts: saved.powerCosts ?? { str: 2, int: 2, wis: 2, dex: 2, con: 2, cha: 2 },
-      }
-      if (encounters[stage].layout === 'ruins') {
-        for (const card of game.tableau.flat()) {
-          if (card.modifier === 'drop') card.modifier = 'bomb'
-        }
-      }
-      game.notice = game.notice.replace(/^Drew .*? energy\. /, '')
-        .replace(/^Matched .*? energy\./, 'Matched.')
-        .replace(/^(Equip spent \d+ Dex) and 1 gold/, '$1')
-        .replace(/^Tactical moved /, 'Cleave moved ')
-        .replace(/\bChr\b/g, 'Cha').trim()
-    }
+    const saved = JSON.parse(raw) as Game
+    if (saved.tableau?.length === columns && encounters[saved.stage]) game = saved
   }
 } catch { /* A fresh run remains available without storage. */ }
 
 function save() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({ ...game, encounterArt: encounters[game.stage].art }))
+    localStorage.setItem(saveKey, JSON.stringify(game))
   } catch { /* Storage is optional. */ }
 }
 
@@ -121,11 +95,17 @@ function hero() {
   const room = encounters[game.stage]
   const image = `${import.meta.env.BASE_URL}${room.art}-pixel.png`
   const addsCard = room.layout === 'ruins'
+  const subheading = room.lock ? 'Uncover the Lock card to change all cards to Gold' :
+    addsCard ? 'Uncover the Door card to exit' : 'Clear all cards to defeat the enemy'
   const protectedDraw = room.damage > 0 && game.dazzled
-  const drawNote = addsCard ? '+1 card per draw' : protectedDraw ? 'Next draw damage blocked' : `-${room.damage} HP per draw`
+  const hpChange = room.damage < 0 ? `+${-room.damage}` : `-${room.damage}`
+  const drawNote = addsCard ? '+1 card per draw' : protectedDraw ? 'Next draw damage blocked' : `${hpChange} HP per draw`
   return `<section class="encounter" style="--scene:url('${image}')" aria-label="Current encounter">
-    <h2>${room.name}</h2>
-    ${game.phase === 'battle' && (addsCard || room.damage > 0) ? `<div class="intent ${protectedDraw ? 'protected' : ''}">
+    <div class="encounter-heading">
+      <h2>${room.name}</h2>
+      <p class="encounter-subheading">${subheading}</p>
+    </div>
+    ${game.phase === 'battle' && (addsCard || room.damage !== 0) ? `<div class="intent ${protectedDraw ? 'protected' : ''}">
       <strong>${drawNote}</strong></div>` : ''}
   </section>`
 }
@@ -157,9 +137,9 @@ function board() {
     <div class="tableau" style="--layers:${room.rows - 1}">${game.tableau.map(stack).join('')}</div>
     <div class="play-area">
       ${health()}
-      <div class="card face active ${game.active.joker ? 'joker' : game.active.suit}" role="img" aria-label="Active card: ${cardLabel(game.active)}">${face(game.active)}</div>
       <button class="card back stock" data-action="draw" aria-label="${drawLabel}, ${cardsLeft} cards left"
         ${game.phase === 'battle' && cardsLeft ? '' : 'disabled'}><span aria-hidden="true">✺</span><b>${cardsLeft}</b></button>
+      <div class="card face active ${game.active.joker ? 'joker' : game.active.suit}" role="img" aria-label="Active card: ${cardLabel(game.active)}">${face(game.active)}</div>
       <div class="gold-coin" role="img" aria-label="${game.gold} gold">${game.gold}</div>
       <div class="streak">STREAK <b>${game.streak}/${game.best}</b></div>
     </div>
@@ -185,7 +165,7 @@ function health() {
 function powerDescription(suit: Suit) {
   const power = powers[suit]
   return `<strong>${power.name}</strong><p>${power.detail}</p>
-    <small>Costs ${game.powerCosts[suit]} ${power.label} energy.</small>`
+    <small>Costs ${power.cost} ${power.label} energy.</small>`
 }
 
 function powerBar() {
@@ -193,7 +173,7 @@ function powerBar() {
   return `<section class="panel powers ${equipping ? 'equipping' : ''}" aria-label="Powers">
     <div class="power-list">${suits.map(suit => {
       const power = powers[suit]
-      const cost = game.powerCosts[suit]
+      const cost = power.cost
       const energy = game.energy[suit]
       const destination = equipping && suit !== 'dex'
       const label = equipping ? destination ? `Give ${power.label} 1 energy` : 'Cancel Equip' :
@@ -251,7 +231,8 @@ function showPhase() {
       <button class="primary" data-action="advance">Go through it</button></div>`, true)
   }
   if (game.phase === 'clear') {
-    const title = encounters[game.stage].layout === 'ruins' ? 'Ancient Ruins cleared' : 'Guardian defeated'
+    const room = encounters[game.stage]
+    const title = room.layout === 'ruins' ? `${room.name} cleared` : 'Guardian defeated'
     modal(title, `<p>Every column cleared. Recover up to 3 HP and face ${encounters[game.stage + 1].name}.</p>
       <button class="primary" data-action="advance">Continue</button>`, true)
   }
@@ -296,8 +277,9 @@ document.addEventListener('click', event => {
       <li>Matching or drawing a suited card, including the opening card, earns 1 energy of its suit. Each power button shows the energy you have and the amount it costs. Equip gives another suit 1 energy. Tap that suit’s icon to choose it.</li>
       <li>Tap a suit to activate its power. Choose an exposed card to remove with Strike. Cleave and Perceive activate immediately. Recover heals 1 HP. Dazzle protects your next draw.</li>
       <li>A shield absorbs the first match or Strike. A blood drop costs 1 HP on a match. Strike removes blood-drop cards safely.</li>
-      <li>Each exposed bomb costs 1 HP at the end of every turn. Remove it or cover it to stop the damage. In Ancient Ruins, draws place a card on a random column and leave the active card in place.</li>
+      <li>A flame costs 1 HP the first time it reaches the top of a column and on each draw that leaves it exposed. In Ancient Ruins, draws place a card on a random column.</li>
       <li>Jokers match any card. The Fool becomes the active card and matches any card next. The Door lets you leave for the next encounter.</li>
+      <li>In Treasure Chest, uncover and click the Lock to give the remaining cards from the opening tableau a Coin modifier. Collect a Coin-marked card for 1 extra gold. Collecting it out of rank order breaks your streak.</li>
       <li>Every draw breaks your streak and can cost HP. You start the run with 10 HP.</li>
       <li>Each match after the fifth earns gold equal to your current streak minus five.</li>
     </ol><button class="primary" data-action="close">Back to game</button>`)
