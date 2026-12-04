@@ -24,7 +24,7 @@ type Encounter = {
 export const encounters: readonly Encounter[] = [
   { name: 'Ancient Ruins', art: 'ancient-ruins', rows: 2, filledColumns: 7, damage: 0, layout: 'ruins' },
   { name: 'The Brass Sentinel', art: 'sentinel', rows: 4, filledColumns: 5, damage: 1 },
-  { name: 'Treasure Chest', art: 'treasure-chest', rows: 2, filledColumns: 7, damage: 0, layout: 'ruins', lock: true },
+  { name: 'Treasure Chest', art: 'treasure-chest', rows: 3, filledColumns: 7, damage: 0, layout: 'ruins', lock: true },
   { name: 'The Tide Keeper', art: 'keeper', rows: 5, filledColumns: 5, damage: 2 },
   { name: 'The Eclipse Regent', art: 'regent', rows: 6, filledColumns: 5, damage: 2 },
   { name: 'The Obsidian Wyrm', art: 'wyrm', rows: 7, filledColumns: 5, damage: 3 },
@@ -89,7 +89,7 @@ function deal(stage: number, random: () => number) {
   const { rows, filledColumns, door, layout, lock } = encounters[stage]
   const firstFilledColumn = (columns - filledColumns) / 2
   const specialIndex = layout === 'ruins'
-    ? Math.floor(random() * filledColumns) * rows
+    ? Math.floor(random() * filledColumns) * rows + (lock ? Math.floor(random() * (rows - 1)) : 0)
     : door && stage + 1 < encounters.length ? Math.floor(random() * rows * filledColumns) : -1
   const foolChance = 5
   const shieldChance = 10
@@ -104,7 +104,7 @@ function deal(stage: number, random: () => number) {
       }
       if (lock) card.openingTableau = true
       if (layout === 'ruins') {
-        if (depth === 0) card.modifier = 'flame'
+        if (depth < rows - 1) card.modifier = 'flame'
         return card
       }
       const roll = random() * 100
