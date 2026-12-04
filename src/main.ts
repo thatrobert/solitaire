@@ -1,7 +1,7 @@
 ﻿import './style.css'
 import {
   advance, canMatch, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, match, maxHp,
-  newGame, powers, rankText, stayInEncounter, suits,
+  moveColumn, newGame, powers, rankText, stayInEncounter, suits,
 } from './game.ts'
 import type { Card, CardModifier, Game, Joker, Suit, TargetPower } from './game.ts'
 
@@ -62,6 +62,7 @@ const saveKey = 'gate-nine-v4'
 let game = newGame()
 let target: TargetPower | 'dex' | undefined
 let powerInfo: Suit | undefined
+let dragFrom: number | undefined
 
 try {
   const raw = localStorage.getItem(saveKey)
@@ -86,7 +87,7 @@ function face(card: Card) {
   const modifier = card.modifier
   return `<span class="card-index">${rankText(card.rank)}</span>
     <span class="card-symbol">${cardIcon(card)}</span>
-    <span class="card-suit">${powers[card.suit].label}</span>
+    <span class="card-center-rank" aria-hidden="true">${rankText(card.rank)}</span>
     ${modifier ? `<svg class="card-modifier ${modifier}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="${modifierIcons[modifier].path}"/></svg>` : ''}`
 }
@@ -115,15 +116,16 @@ function stack(cards: Card[], index: number) {
   const coveredCards = cards.slice(0, -1)
   const matching = card && canMatch(game, card)
   const eligible = target === 'dex' ? false : target ? canTarget(game, target, index) : matching
+  const draggable = game.phase === 'battle' && !target
   const revealed = coveredCards.filter(card => card.revealed).reverse().map(cardLabel)
   const revealedLabel = revealed.length ? ` Behind: ${revealed.join(', ')}.` : ''
   const modifierLabel = card?.modifier ? ` ${modifierIcons[card.modifier].label}.` : ''
-  return `<div class="stack" style="--depth:${Math.max(0, cards.length - 1)}">
+  return `<div class="stack" data-column="${index}" style="--depth:${Math.max(0, cards.length - 1)}">
     ${coveredCards.map((covered, depth) =>
-      `<div class="card back behind ${covered.revealed ? `${covered.joker ? 'joker' : covered.suit} revealed` : ''}" style="--level:${depth}" aria-hidden="true">
-        ${covered.revealed ? `<span class="peek">${covered.joker ? '' : rankText(covered.rank)}${cardIcon(covered)}</span>` : ''}</div>`).join('')}
+      `<div class="card behind ${covered.revealed ? `face ${covered.joker ? 'joker' : covered.suit}` : 'back'}" style="--level:${depth}" aria-hidden="true">
+        ${covered.revealed ? face(covered) : ''}</div>`).join('')}
     ${card ? `<button class="card face ${card.joker ? 'joker' : card.suit} ${eligible ? target ? 'target' : 'match' : 'muted-card'}"
-      data-action="card-${index}" ${eligible ? '' : 'disabled'}
+      data-action="card-${index}" draggable="${draggable}" ${eligible || draggable ? '' : 'disabled'}
       aria-label="${target && eligible ? powers[target].name + ': ' : ''}${cardLabel(card)}.${modifierLabel} Column ${index + 1}, ${coveredCards.length} covered.${revealedLabel}">
       ${face(card)}</button>` : `<div class="card vacant" aria-label="Empty column ${index + 1}">◇</div>`}
   </div>`
@@ -132,13 +134,13 @@ function stack(cards: Card[], index: number) {
 function board() {
   const room = encounters[game.stage]
   const drawLabel = room.layout === 'ruins' ? 'Draw from the player deck' : 'Draw from the guardian deck'
-  const cardsLeft = drawPile(game).length
+  const canDraw = game.phase === 'battle' && drawPile(game).length > 0
   return `<section class="panel board" aria-label="Card table">
     <div class="tableau" style="--layers:${room.rows - 1}">${game.tableau.map(stack).join('')}</div>
     <div class="play-area">
       ${health()}
-      <button class="card back stock" data-action="draw" aria-label="${drawLabel}, ${cardsLeft} cards left"
-        ${game.phase === 'battle' && cardsLeft ? '' : 'disabled'}><span aria-hidden="true">✺</span><b>${cardsLeft}</b></button>
+      <button class="card back stock" data-action="draw" aria-label="${drawLabel}"
+        ${canDraw ? '' : 'disabled'}><span aria-hidden="true">✺</span></button>
       <div class="card face active ${game.active.joker ? 'joker' : game.active.suit}" role="img" aria-label="Active card: ${cardLabel(game.active)}">${face(game.active)}</div>
       <div class="gold-coin" role="img" aria-label="${game.gold} gold">${game.gold}</div>
       <div class="streak">STREAK <b>${game.streak}/${game.best}</b></div>
@@ -230,12 +232,6 @@ function showPhase() {
       <div class="dialog-actions"><button data-action="stay" autofocus>Stay</button>
       <button class="primary" data-action="advance">Go through it</button></div>`, true)
   }
-  if (game.phase === 'clear') {
-    const room = encounters[game.stage]
-    const title = room.layout === 'ruins' ? `${room.name} cleared` : 'Guardian defeated'
-    modal(title, `<p>Every column cleared. Recover up to 3 HP and face ${encounters[game.stage + 1].name}.</p>
-      <button class="primary" data-action="advance">Continue</button>`, true)
-  }
   if (game.phase === 'victory') {
     modal('The gate is open', `<p>Your longest streak was ${game.best}.</p>
       <button class="primary" data-action="start">Play again</button>`, true)
@@ -247,6 +243,7 @@ function showPhase() {
 }
 
 function update(focus?: string) {
+  if (game.phase === 'clear' && advance(game)) focus = 'draw'
   save()
   render(focus)
   showPhase()
@@ -273,7 +270,8 @@ document.addEventListener('click', event => {
   const action = button.dataset.action!
   if (action === 'help') {
     modal('How to play', `<ol>
-      <li>Match exposed cards one rank above or below the active card. The loop runs 8, 9, 1/10, 2, 3. Clear all seven columns to win an encounter.</li>
+      <li>Click an exposed card to match it one rank above or below the active card. The loop runs 8, 9, 1/0, 2, 3. Clear all seven columns to win an encounter.</li>
+      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto a 1/0. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
       <li>Matching or drawing a suited card, including the opening card, earns 1 energy of its suit. Each power button shows the energy you have and the amount it costs. Equip gives another suit 1 energy. Tap that suit’s icon to choose it.</li>
       <li>Tap a suit to activate its power. Choose an exposed card to remove with Strike. Cleave and Perceive activate immediately. Recover heals 1 HP. Dazzle protects your next draw.</li>
       <li>A shield absorbs the first match or Strike. A blood drop costs 1 HP on a match. Strike removes blood-drop cards safely.</li>
@@ -306,8 +304,8 @@ document.addEventListener('click', event => {
   }
   if (action === 'draw') return useActiveAction(draw(game), action)
   if (action.startsWith('card-')) {
-    if (target === 'dex') return
     const column = Number(action.slice(5))
+    if (target === 'dex') return
     return useActiveAction(target ? cast(game, target, column) : match(game, column), action)
   }
   if (action.startsWith('power-')) {
@@ -332,6 +330,39 @@ document.addEventListener('click', event => {
     render()
     app.querySelector<HTMLButtonElement>('.target')?.focus()
   }
+})
+
+app.addEventListener('dragstart', event => {
+  if (!(event.target instanceof Element) || !event.dataTransfer) return
+  const card = event.target.closest('.card[draggable="true"]')
+  const column = card?.closest<HTMLElement>('[data-column]')
+  if (!column) return
+  dragFrom = Number(column.dataset.column)
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', `Column ${dragFrom + 1}`)
+})
+
+app.addEventListener('dragover', event => {
+  if (dragFrom === undefined || !(event.target instanceof Element) || !event.target.closest('[data-column]')) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+})
+
+app.addEventListener('drop', event => {
+  if (dragFrom === undefined || !(event.target instanceof Element)) return
+  const destination = event.target.closest<HTMLElement>('[data-column]')
+  if (!destination) return
+  event.preventDefault()
+  const from = dragFrom
+  dragFrom = undefined
+  const to = Number(destination.dataset.column)
+  if (moveColumn(game, from, to)) return useActiveAction(true, `card-${to}`)
+  game.notice = from === to ? 'Move canceled.' : 'The cards cannot move to that column.'
+  render(`card-${from}`)
+})
+
+app.addEventListener('dragend', () => {
+  dragFrom = undefined
 })
 
 document.addEventListener('keydown', event => {

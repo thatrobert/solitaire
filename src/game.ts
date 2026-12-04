@@ -60,7 +60,7 @@ export function nextRank(rank: Rank): Rank {
 }
 
 export function rankText(rank: Rank) {
-  return rank === 1 ? '1/10' : String(rank)
+  return rank === 1 ? '1/0' : String(rank)
 }
 
 function ranksMatch(active: Card, candidate: Card) {
@@ -147,6 +147,39 @@ export function canMatch(game: Game, card: Card) {
   return game.phase === 'battle' && (card.modifier === 'coin' || ranksMatch(game.active, card))
 }
 
+function followsInCountdown(above: Card, below: Card) {
+  return !above.joker && !below.joker && above.rank === nextRank(below.rank)
+}
+
+function moveStart(game: Game, from: number, to: number) {
+  const source = game.tableau[from]
+  const destination = game.tableau[to]
+  if (game.phase !== 'battle' || from === to || !source?.length || !destination) return -1
+
+  const exposed = destination.at(-1)
+  let start = -1
+  for (let index = source.length - 1; index >= 0; index--) {
+    const card = source[index]
+    if (index < source.length - 1 && (!card.revealed || !followsInCountdown(card, source[index + 1]))) break
+    if (!exposed || followsInCountdown(exposed, card)) start = index
+  }
+  return start
+}
+
+export function moveColumn(game: Game, from: number, to: number) {
+  const start = moveStart(game, from, to)
+  if (start < 0) return false
+
+  const destination = game.tableau[to]
+  const exposed = destination.at(-1)
+  if (exposed) exposed.revealed = true
+  const moved = game.tableau[from].splice(start)
+  destination.push(...moved)
+  game.notice = `Moved ${moved.length} card${moved.length === 1 ? '' : 's'} to column ${to + 1}.`
+  finishTurn(game)
+  return true
+}
+
 function hasCleaveMove(game: Game) {
   return game.tableau.some(stack => !stack.length) && game.tableau.some(stack => stack.length > 1)
 }
@@ -194,6 +227,7 @@ function settle(game: Game) {
     game.notice = 'Every column cleared.'
   } else if (!drawPile(game).length && !(hasStrikeTarget(game) && game.energy.str + trades >= powers.str.cost) &&
     !(hasCleaveMove(game) && game.energy.int + trades >= powers.int.cost) &&
+    !game.tableau.some((_, from) => game.tableau.some((_, to) => moveStart(game, from, to) >= 0)) &&
     !game.tableau.some(stack => stack.length && canMatch(game, stack[stack.length - 1]))) {
     game.phase = 'defeat'
     game.notice = 'No stock or playable cards remain.'
@@ -385,8 +419,7 @@ export function advance(game: Game, random = Math.random) {
   if (game.phase !== 'clear' && game.phase !== 'door') return false
   const stage = game.stage + 1
   if (stage >= encounters.length) return false
-  const hp = game.phase === 'clear' ? Math.min(maxHp, game.hp + 3) : game.hp
-  Object.assign(game, deal(stage, random), { stage, hp })
+  Object.assign(game, deal(stage, random), { stage })
   return true
 }
 

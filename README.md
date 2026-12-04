@@ -1,6 +1,6 @@
 # Adventure Solitaire
 
-A TypeScript browser solitaire adventure. Each encounter uses two separately shuffled 54-card decks of six suits. The scenario deck supplies the tableau, Ancient Ruins stack additions, and guardian draws. The player deck supplies the opening active card and Ancient Ruins player draws. A new run opens in Ancient Ruins with two rows across all seven columns. One random face-down card is The Door and the other six carry bombs. The seven exposed cards are regular cards. The four guardians follow, filling the middle five columns with four, five, six, and seven rows, respectively. Clear the columns by matching ranks one step above or below the active card. Rank 1 is printed as 1/10 and connects 9 and 2.
+A TypeScript browser solitaire adventure. Each encounter uses two separately shuffled 54-card decks of six suits. The scenario deck supplies the tableau, Ancient Ruins stack additions, and guardian draws. The player deck supplies the opening active card and Ancient Ruins player draws. A new run opens in Ancient Ruins with two rows across all seven columns. One random face-down card is The Door and the other six carry bombs. The seven exposed cards are regular cards. The four guardians follow, filling the middle five columns with four, five, six, and seven rows, respectively. Clear the columns by matching ranks one step above or below the active card. Rank 1 is printed as 1/0 and connects 9 and 2.
 
 ## Run locally
 
@@ -30,4 +30,4 @@ The Fool is a Joker with a 10% chance per tableau slot in guardian encounters. I
 | Con | Recover | Restore 1 HP, up to 10. |
 | Cha | Dazzle | In Ancient Ruins, block the next stack addition. Against guardians, block damage on the next draw. |
 
-Each power spends a fixed amount of its own suit’s energy (Str 1, Int 2, Wis 3, Dex 3, Con 1, Cha 2). Powers leave the active card in place. Clearing an encounter restores up to 3 HP and advances to an encounter with newly shuffled decks.
+Each power spends a fixed amount of its own suit’s energy (Str 1, Int 2, Wis 3, Dex 3, Con 1, Cha 2). Powers leave the active card in place. Clearing an encounter automatically advances to the next encounter with newly shuffled decks and carries over your current HP.
