@@ -60,7 +60,7 @@ export function nextRank(rank: Rank): Rank {
 }
 
 export function rankText(rank: Rank) {
-  return rank === 1 ? '1/0' : String(rank)
+  return rank === 1 ? 'A' : String(rank)
 }
 
 function ranksMatch(active: Card, candidate: Card) {

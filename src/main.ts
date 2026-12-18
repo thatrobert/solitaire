@@ -270,8 +270,8 @@ document.addEventListener('click', event => {
   const action = button.dataset.action!
   if (action === 'help') {
     modal('How to play', `<ol>
-      <li>Click an exposed card to match it one rank above or below the active card. The loop runs 8, 9, 1/0, 2, 3. Clear all seven columns to win an encounter.</li>
-      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto a 1/0. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
+      <li>Click an exposed card to match it one rank above or below the active card. The loop runs 8, 9, A, 2, 3. Clear all seven columns to win an encounter.</li>
+      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
       <li>Matching or drawing a suited card, including the opening card, earns 1 energy of its suit. Each power button shows the energy you have and the amount it costs. Equip gives another suit 1 energy. Tap that suit’s icon to choose it.</li>
       <li>Tap a suit to activate its power. Choose an exposed card to remove with Strike. Cleave and Perceive activate immediately. Recover heals 1 HP. Dazzle protects your next draw.</li>
       <li>A shield absorbs the first match or Strike. A blood drop costs 1 HP on a match. Strike removes blood-drop cards safely.</li>
