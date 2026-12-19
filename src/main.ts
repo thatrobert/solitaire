@@ -23,6 +23,38 @@ const suitPaths: Record<Suit, string> = {
   cha: 'M12 1.3 15.2 8l7.4 1-5.4 5.2 1.3 7.4-6.5-3.5-6.5 3.5 1.3-7.4L1.4 9l7.4-1z',
 }
 
+const powerIcons: Record<Suit, string> = {
+  str: `
+    <path fill="#ff995c" d="${suitPaths.str}"/>
+    <path fill="#ffcf92" d="M2.8 7.1C2.8 4.4 5.6 3.8 6.6 5.3 7.4 2.3 10.7 2.2 10.9 5.1 12 2.2 15.2 2.5 15.2 5.7 16.3 4.2 18.7 4.8 18.7 6.7V9H2.8Z"/>
+    <path fill="#d95747" d="M5.3 18.8 13 14l2-4 3.7-1.2c1.6.4 2.6 1.7 2.3 3.3-.3 1.9-2.6 3.7-4 4.9v5H5.3Z"/>
+    <path fill="none" stroke="#ae453b" stroke-width="1.1" d="M6.6 5.3V9m4.3-3.9V9m4.3-3.3V9"/>
+    <path fill="#ffb575" d="M18.7 8.8H14a2 2 0 0 0 0 4h2l-1.3 2.4 4-2.1Z"/>
+    <path fill="#ffe1a6" d="M5.3 18H17v2H5.3Z"/>`,
+  int: `
+    <path fill="#7fe4fa" d="${suitPaths.int}"/>
+    <path fill="#aca2ff" d="M12 5.5C14 2 18.4 2.5 19 5.6c2.4.6 3.6 3 2.5 5.3 2 1.7 1.3 5.1-1 6.3.2 3.2-3.8 4.9-5.5 2.4-1.5.4-3-.7-3-2.5Z"/>
+    <path fill="none" stroke="#394b91" stroke-width="1.3" d="M12 5v13M5.8 9.4c2 0 3.3 1.4 3.3 3.3m-5.6 4.5c.5-1.3 1.5-2.1 2.8-2.2M18.2 9.4c-2 0-3.3 1.4-3.3 3.3m5.6 4.5c-.5-1.3-1.5-2.1-2.8-2.2"/>`,
+  wis: `
+    <path fill="#fff0d8" d="${suitPaths.wis}"/>
+    <circle cx="12" cy="12" r="6.3" fill="#ad80ff"/>
+    <circle cx="12" cy="12" r="3.6" fill="#32225d"/>
+    <circle cx="14" cy="10" r="1.5" fill="#fff"/>`,
+  dex: `
+    <path fill="#ffaf39" d="${suitPaths.dex}"/>
+    <path fill="#fff49a" d="M13.6 1 3 14l9.6-4Z"/>
+    <path fill="#ff7537" d="M21 10 10.3 23l1-9Z"/>`,
+  con: `
+    <path fill="#75ebbc" d="${suitPaths.con}"/>
+    <path fill="#27b4a2" d="M12 21.5V6.1c6.3-6 14.2 1.7 8.2 7.5Z"/>
+    <path fill="#fff9d7" d="M10.6 7.5h2.8v3h3v2.8h-3v3h-2.8v-3h-3v-2.8h3Z"/>`,
+  cha: `
+    <path fill="#ff93ca" d="${suitPaths.cha}"/>
+    <path fill="#ffe0a1" d="M12 1.3V12L1.4 9l7.4-1Z"/>
+    <path fill="#ed518b" d="M12 12l10.6-3-5.4 5.2 1.3 7.4Z"/>
+    <path fill="#ffb279" d="M12 12 5.5 21.6l6.5-3.5 6.5 3.5Z"/>`,
+}
+
 const jokerArt: Record<Joker, { label: string; path: string }> = {
   fool: {
     label: 'Fool',
@@ -94,7 +126,7 @@ function face(card: Card) {
 
 function hero() {
   const room = encounters[game.stage]
-  const image = `${import.meta.env.BASE_URL}${room.art}-pixel.png`
+  const image = `${import.meta.env.BASE_URL}${room.art}-minimalist.png`
   const addsCard = room.layout === 'ruins'
   const subheading = room.lock ? 'Uncover the Lock card to change all cards to Gold' :
     addsCard ? 'Uncover the Door card to exit' : 'Clear all cards to defeat the enemy'
@@ -186,7 +218,9 @@ function powerBar() {
           aria-describedby="${equipping ? 'game-notice' : `hint-${suit}`}" aria-expanded="${powerInfo === suit}">
           <span class="power-label">${power.label.toUpperCase()}</span>
           <b class="power-energy${energy >= 10 ? ' long-count' : ''}">${energy}/${cost}</b>
-          <img class="power-title-icon" src="${import.meta.env.BASE_URL}power-icons/power-${suit}.png" width="18" height="18" alt="">
+          <svg class="power-title-icon" viewBox="0 0 24 24" aria-hidden="true">
+            ${powerIcons[suit]}
+          </svg>
           <span class="power-name">${power.name}</span>
         </button>
         <div class="power-tooltip" role="tooltip" id="hint-${suit}">${powerDescription(suit)}</div>
