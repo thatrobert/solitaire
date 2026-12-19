@@ -1,6 +1,6 @@
 # Adventure Solitaire
 
-A TypeScript browser solitaire adventure. Each encounter uses two separately shuffled 54-card decks of six suits. The scenario deck supplies the tableau, Ancient Ruins stack additions, and guardian draws. The player deck supplies the opening active card and Ancient Ruins player draws. A new run opens in Ancient Ruins with two rows across all seven columns. One random face-down card is The Door and the other six carry bombs. The seven exposed cards are regular cards. The four guardians follow, filling the middle five columns with four, five, six, and seven rows, respectively. Clear the columns by matching ranks one step above or below the active card. Rank 1 is printed as A and connects 9 and 2.
+A TypeScript browser solitaire adventure. Each encounter uses two separately shuffled 114-card decks with six suits, each containing an Ace and ranks 2 through 19. The scenario deck supplies the tableau, Ancient Ruins stack additions, and guardian draws. The player deck supplies the opening active card and Ancient Ruins player draws. A new run opens in Ancient Ruins with two rows across all seven columns. One random face-down card is The Door and the other six carry bombs. The seven exposed cards are regular cards. The four guardians follow, filling the middle five columns with four, five, six, and seven rows, respectively. Clear the columns by matching ranks one step above or below the active card. The Ace (A) connects 19 and 2 in either direction. Descending stacks can continue from 2 to A to 19.
 
 ## Run locally
 

@@ -30,7 +30,8 @@ export const encounters: readonly Encounter[] = [
   { name: 'The Obsidian Wyrm', art: 'wyrm', rows: 7, filledColumns: 5, damage: 3 },
 ]
 
-export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+const ranks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as const
+export type Rank = typeof ranks[number]
 export type CardModifier = 'shield' | 'drop' | 'flame' | 'coin'
 export type Joker = 'fool' | 'door' | 'lock'
 type CardBase = { id: string; revealed: boolean }
@@ -56,7 +57,7 @@ export type Game = {
 }
 
 export function nextRank(rank: Rank): Rank {
-  return rank === 9 ? 1 : (rank + 1) as Rank
+  return ranks[rank % ranks.length]
 }
 
 export function rankText(rank: Rank) {
@@ -68,10 +69,21 @@ function ranksMatch(active: Card, candidate: Card) {
   return nextRank(active.rank) === candidate.rank || nextRank(candidate.rank) === active.rank
 }
 
-export function makeDeck(): SuitedCard[] {
-  return suits.flatMap(suit => Array.from({ length: 9 }, (_, index) => ({
-    id: `${suit}-${index + 1}`, suit, rank: (index + 1) as Rank, revealed: false,
+export function makeDeck(prefix = ''): SuitedCard[] {
+  return suits.flatMap(suit => ranks.map(rank => ({
+    id: `${prefix}${suit}-${rank}`, suit, rank, revealed: false,
   })))
+}
+
+export function expandLegacyDecks(game: Game, random = Math.random) {
+  // Insert the new ranks without changing the order of the saved cards.
+  function expand(pile: SuitedCard[], prefix: string) {
+    for (const card of makeDeck(prefix)) {
+      if (card.rank > 9) pile.splice(Math.floor(random() * (pile.length + 1)), 0, card)
+    }
+  }
+  expand(game.stock, '')
+  expand(game.scenarioDeck, 'scenario-')
 }
 
 function shuffle(deck: SuitedCard[], random: () => number) {
@@ -85,7 +97,7 @@ function shuffle(deck: SuitedCard[], random: () => number) {
 }
 
 function deal(stage: number, random: () => number) {
-  const scenarioDeck = shuffle(makeDeck().map(card => ({ ...card, id: `scenario-${card.id}` })), random)
+  const scenarioDeck = shuffle(makeDeck('scenario-'), random)
   const { rows, filledColumns, door, layout, lock } = encounters[stage]
   const firstFilledColumn = (columns - filledColumns) / 2
   const specialIndex = layout === 'ruins'

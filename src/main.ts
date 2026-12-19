@@ -1,6 +1,6 @@
 ﻿import './style.css'
 import {
-  advance, canMatch, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, match, maxHp,
+  advance, canMatch, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, expandLegacyDecks, match, maxHp,
   moveColumn, newGame, powers, rankText, stayInEncounter, suits,
 } from './game.ts'
 import type { Card, CardModifier, Game, Joker, Suit, TargetPower } from './game.ts'
@@ -90,17 +90,21 @@ const modifierIcons: Record<CardModifier, { label: string; path: string }> = {
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const dialogs = document.querySelector<HTMLDivElement>('#dialogs')!
-const saveKey = 'gate-nine-v4'
+const saveKey = 'gate-nine-v5'
 let game = newGame()
 let target: TargetPower | 'dex' | undefined
 let powerInfo: Suit | undefined
 let dragFrom: number | undefined
 
 try {
-  const raw = localStorage.getItem(saveKey)
+  const current = localStorage.getItem(saveKey)
+  const raw = current ?? localStorage.getItem('gate-nine-v4')
   if (raw) {
     const saved = JSON.parse(raw) as Game
-    if (saved.tableau?.length === columns && encounters[saved.stage]) game = saved
+    if (saved.tableau?.length === columns && encounters[saved.stage]) {
+      if (current === null) expandLegacyDecks(saved)
+      game = saved
+    }
   }
 } catch { /* A fresh run remains available without storage. */ }
 
@@ -304,8 +308,8 @@ document.addEventListener('click', event => {
   const action = button.dataset.action!
   if (action === 'help') {
     modal('How to play', `<ol>
-      <li>Click an exposed card to match it one rank above or below the active card. The loop runs 8, 9, A, 2, 3. Clear all seven columns to win an encounter.</li>
-      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
+      <li>Click an exposed card one rank above or below the active card. Each suit has A and 2 through 19. An Ace matches both 19 and 2. Clear all seven columns to win an encounter.</li>
+      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 19–18 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
       <li>Matching or drawing a suited card, including the opening card, earns 1 energy of its suit. Each power button shows the energy you have and the amount it costs. Equip gives another suit 1 energy. Tap that suit’s icon to choose it.</li>
       <li>Tap a suit to activate its power. Choose an exposed card to remove with Strike. Cleave and Perceive activate immediately. Recover heals 1 HP. Dazzle protects your next draw.</li>
       <li>A shield absorbs the first match or Strike. A blood drop costs 1 HP on a match. Strike removes blood-drop cards safely.</li>
