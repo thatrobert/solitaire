@@ -67,7 +67,7 @@ main { display: grid; gap: 9px; }
 .encounter {
   min-height: clamp(116px, 32vw, 164px);
   display: flex;
-  align-items: end;
+  flex-direction: column;
   justify-content: space-between;
   gap: 7px;
   padding: 4px 12px;
@@ -100,8 +100,13 @@ main { display: grid; gap: 9px; }
   font-size: clamp(.8125rem, 2.6vw, 1rem);
   text-shadow: 2px 2px var(--shade);
 }
-.intent {
-  flex: 0 0 auto;
+.encounter-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.scenario-hp, .intent {
   padding: 3px 6px;
   border: 1px solid #986169;
   background: #261729e8;
@@ -109,6 +114,20 @@ main { display: grid; gap: 9px; }
   font-size: .92rem;
   white-space: nowrap;
 }
+.scenario-hp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.scenario-hp::before {
+  content: '';
+  width: 1.1em;
+  height: 1.1em;
+  background: url('./hp-heart.svg') center / contain no-repeat;
+}
+.intent { margin-left: auto; }
 .intent.protected { border-color: #b095e5; color: #e3caff; }
 .health, .gold-coin {
   display: grid;
@@ -193,10 +212,10 @@ svg { display: block; width: 100%; height: auto; }
 .card-modifier.drop { color: #a61120; }
 .card-modifier.flame { color: #ad3d12; }
 .card-modifier.coin { color: #845719; }
-.match { border-color: #ffdd87; box-shadow: inset 0 0 0 2px #ffe8bd, 0 0 0 1px #ffdd87, 0 0 9px #ffca6577; }
+.stack .playable { border-color: #ffdd87; box-shadow: inset 0 0 0 2px #ffe8bd, 0 0 0 1px #ffdd87, 0 0 9px #ffca6577; }
 .target { border-color: #d3b1ff; box-shadow: inset 0 0 0 2px #ffe8bd, 0 0 0 1px #d3b1ff, 0 0 9px #c99bff99; }
 .muted-card { filter: brightness(.76) saturate(.8); }
-.match:hover, .target:hover, .stock:not(:disabled):hover { filter: brightness(1.13); }
+.playable:hover, .stack button:hover, .stock:not(:disabled):hover { filter: brightness(1.13); }
 .back {
   background: repeating-linear-gradient(135deg, #45446e 0 3px, #323354 3px 7px);
   border-color: #75709b;
@@ -205,8 +224,10 @@ svg { display: block; width: 100%; height: auto; }
 }
 .behind { position: absolute; top: calc(var(--level) * var(--layer-gap)); }
 .vacant { border-style: dashed; border-color: #595775; color: #817ba3; }
-.card.muted-card[draggable="true"] { cursor: grab; }
+.card[draggable="true"] { cursor: grab; touch-action: none; user-select: none; }
+.stack button.joker { cursor: pointer; }
 .card[draggable="true"]:active { cursor: grabbing; }
+.card.dragging { z-index: 2; pointer-events: none; opacity: .85; }
 .play-area {
   display: grid;
   margin-top: 72px;
@@ -214,17 +235,6 @@ svg { display: block; width: 100%; height: auto; }
   align-items: center;
   gap: 4px clamp(8px, 3cqw, 24px);
 }
-.streak {
-  grid-area: 2 / -2;
-  justify-self: end;
-  min-width: var(--counter-width);
-  text-align: center;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: clamp(.625rem, 2.5cqw, .8rem);
-  font-weight: 600;
-}
-.streak b { color: var(--gold); }
 .active { border-color: var(--gold); }
 .stock > span { color: var(--gold); font-size: 1.5rem; }
 .stock:disabled { opacity: .52; }
@@ -314,7 +324,7 @@ dialog .primary:hover { background: #ffda87; }
   .board { --layer-gap: 18px; padding-inline: 6px; }
   .card-index { left: 1px; }
   .face:not(.joker) .card-symbol { right: 1px; }
-  .encounter { padding: 4px 8px; align-items: start; flex-direction: column; }
+  .encounter { padding: 4px 8px; }
   .encounter-heading { max-width: 60%; }
   .power { padding-inline: 1px; }
   .power-name { letter-spacing: -.03em; }

@@ -1,6 +1,6 @@
 # Adventure Solitaire
 
-A TypeScript browser solitaire adventure. Each encounter uses two separately shuffled 114-card decks with six suits, each containing an Ace and ranks 2 through 19. The scenario deck supplies the tableau, Ancient Ruins stack additions, and guardian draws. The player deck supplies the opening active card and Ancient Ruins player draws. A new run opens in Ancient Ruins with two rows across all seven columns. One random face-down card is The Door and the other six carry bombs. The seven exposed cards are regular cards. The four guardians follow, filling the middle five columns with four, five, six, and seven rows, respectively. Clear the columns by matching ranks one step above or below the active card. The Ace (A) connects 19 and 2 in either direction. Descending stacks can continue from 2 to A to 19.
+A TypeScript browser solitaire adventure. Draw cards to collect energy, build descending stacks, and use Trigger to reduce scenario HP to 0. Each encounter uses two separately shuffled 54-card decks with six suits, each containing an Ace and ranks 2 through 9. Descending stacks can continue from 2 to A to 9.
 
 ## Run locally
 
@@ -11,23 +11,43 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints. Use `npm run build` to type-check and build the static site in `dist/`. Your run saves in the current browser.
+Open the URL Vite prints. Use `npm run build` to type-check and build the static site in `dist/`. Run the rules tests with `node --test` on Node.js 22.18+ with TypeScript support. Your run saves in the current browser.
 
-Click an exposed matching card. Click the stock or press **D** to draw when needed. Each suited card matched or drawn, including the opening card, gives one energy of its suit. Starting health is 10 HP. Draws cost 1, 2, 2, and 3 HP against the four guardians, respectively. Each match after the fifth in a streak earns gold equal to the current streak minus five.
+## Playing cards
 
-In Ancient Ruins, a draw makes a card from the player deck active. If the scenario deck has cards left, the same action adds one to the top of a random column. There is no draw penalty. Each exposed bomb costs 1 HP after a successful match, draw, or power use, including the turn it is uncovered. Covering or removing a bomb stops its damage.
+Drag the face-up draw card onto a highlighted column or press **1–7** to choose a column. It fits on a card one rank higher or in an empty column. A successful placement automatically draws the next card if available. To skip the visible card, click the stock or press **D**. Drawing and placing the draw card do not trigger enemies.
 
-In guardian encounters, each tableau card has a 20% chance of a shield and a 20% chance of a blood drop. A shield absorbs one match or Strike before the card can be removed. Matching a blood-drop card costs 1 HP. Strike removes blood-drop cards safely.
+Drag an exposed board card to move the longest visible descending sequence that fits another column. Clicking a regular card only takes effect when targeting a power. The Door and Lock can be clicked directly.
 
-The Fool is a Joker with a 10% chance per tableau slot in guardian encounters. It matches any card and becomes the active card, allowing any exposed card to match next. The Door is a Joker available in encounters that opt in, including Ancient Ruins. Select the exposed Door to choose whether to stay or go straight to the next encounter. If you stay, it remains available to select again. Going through the Door carries over your current HP. Jokers have no suit or rank and award no suit energy. Strike can remove them without activating their abilities.
+Every suited card moved adds 1 energy to its Power button, including the face-up draw card. A stack with two Int cards and one Str card earns 2 Int and 1 Str. Drawing a suited card, including the opening card, also gives 1 energy of its suit.
+
+Each successful move between columns triggers one enemy action regardless of stack size. Starting health is 10 HP. The four guardians deal 1, 2, 2, and 3 damage per move, respectively.
+
+In Ancient Ruins and Treasure Chest, each move between columns adds one card from the scenario deck to a random column if available. A flame costs 1 HP when first exposed and on each move between columns that leaves it exposed.
+
+In guardian encounters, each tableau card has a 10% chance of a shield and a 10% chance of a blood drop. A shield absorbs one Strike and stops Trigger. Blood drops have no effect on stacking or powers.
+
+Drag the Fool onto a countdown to fill the next rank. A Fool placed on a 7 becomes a 6, so a 5 fits on it. Trigger counts it as one sequential card. A hidden Fool doubles the total on the final pull.
+
+The Door lets you exit early regardless of scenario HP. Select it to stay or advance with your current HP. If you stay, the Door remains available. In Treasure Chest, select the Lock to turn the remaining starting cards into Gold cards. Use Strike on a Gold card to earn 1 extra gold. Jokers award no suit energy.
 
 | Suit | Power | Effect |
 | --- | --- | --- |
 | Str | Strike | Remove the selected exposed card from the tableau. If it has a suit, gain 1 energy of that suit. |
-| Int | Cleave | Move the top half of the leftmost longest stack into the first empty column, rounding down for odd stacks. |
+| Int | Trigger | Choose an exposed card to remove a rising run and deal Attack Damage to the scenario. |
 | Wis | Perceive | Show the rank and suit of the nearest hidden card in every stack that has one, skipping cards already revealed. |
 | Dex | Equip | Spend Dex energy to give another suit 1 energy. Choose the suit by tapping its icon. |
 | Con | Recover | Restore 1 HP, up to 10. |
-| Cha | Dazzle | In Ancient Ruins, block the next stack addition. Against guardians, block damage on the next draw. |
+| Cha | Dazzle | Block the extra scenario card or guardian attack on the next move between columns. |
 
 Each power spends a fixed amount of its own suit’s energy (Str 1, Int 2, Wis 3, Dex 3, Con 1, Cha 2). Powers leave the active card in place. Clearing an encounter automatically advances to the next encounter with newly shuffled decks and carries over your current HP.
+
+## Trigger and scenario HP
+
+Each scenario starts with 30 HP, shown at the bottom left of its banner. Reduce it to 0 with Trigger to clear the scenario. Emptying the tableau while scenario HP remains ends the run in defeat.
+
+Select Trigger and click an exposed card. Remove it for 1 Attack Damage. Continue down that column while each card is face up and one rank higher. Each card adds 1 more damage than the last, so four cards deal 1 + 2 + 3 + 4 = 10 damage. The sequence wraps from 9 to Ace to 2.
+
+Remove one more card, face up or face down. If it continues the sequence, double the total. Otherwise halve the total and round down. Stop before a shield, Door or Lock, or at the end of the column, keeping the damage earned so far. Trigger subtracts the result from scenario HP.
+
+For example, a face-up 5 followed by a visible 6 gives 3 damage. A hidden 7 raises that to 6. A hidden 9 reduces it to 1.

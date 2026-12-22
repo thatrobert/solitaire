@@ -1,7 +1,7 @@
 ﻿import './style.css'
 import {
-  advance, canMatch, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, expandLegacyDecks, match, maxHp,
-  moveColumn, newGame, powers, rankText, stayInEncounter, suits,
+  advance, canPlaceActive, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, isSpecial, maxHp,
+  maxScenarioHp, moveColumn, newGame, openSpecial, placeActive, powers, rankText, restoreLegacyRanks, stayInEncounter, suits,
 } from './game.ts'
 import type { Card, CardModifier, Game, Joker, Suit, TargetPower } from './game.ts'
 
@@ -90,19 +90,23 @@ const modifierIcons: Record<CardModifier, { label: string; path: string }> = {
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const dialogs = document.querySelector<HTMLDivElement>('#dialogs')!
-const saveKey = 'gate-nine-v5'
+const saveKey = 'gate-nine-v6'
 let game = newGame()
 let target: TargetPower | 'dex' | undefined
 let powerInfo: Suit | undefined
-let dragFrom: number | undefined
+type DragSource = number | 'active'
+let dragFrom: DragSource | undefined
+let touchDrag: { card: HTMLElement; id: number; x: number; y: number } | undefined
 
 try {
   const current = localStorage.getItem(saveKey)
-  const raw = current ?? localStorage.getItem('gate-nine-v4')
+  const raw = current ?? localStorage.getItem('gate-nine-v5') ?? localStorage.getItem('gate-nine-v4')
   if (raw) {
     const saved = JSON.parse(raw) as Game
     if (saved.tableau?.length === columns && encounters[saved.stage]) {
-      if (current === null) expandLegacyDecks(saved)
+      if (current === null) restoreLegacyRanks(saved)
+      saved.scenarioHp ??= maxScenarioHp
+      if (saved.notice === 'Match an exposed card one rank above or below the active card.') saved.notice = game.notice
       game = saved
     }
   }
@@ -115,13 +119,15 @@ function save() {
 }
 
 function cardLabel(card: Card) {
+  if (card.joker === 'fool' && card.rank) return `The Fool as ${rankText(card.rank)}`
   return card.joker ? `The ${jokerArt[card.joker].label}` : `${rankText(card.rank)} · ${powers[card.suit].label}`
 }
 
 function face(card: Card) {
-  if (card.joker) return `<span class="card-symbol">${cardIcon(card)}</span>`
+  const index = card.rank ? `<span class="card-index">${rankText(card.rank)}</span>` : ''
+  if (card.joker) return `${index}<span class="card-symbol">${cardIcon(card)}</span>`
   const modifier = card.modifier
-  return `<span class="card-index">${rankText(card.rank)}</span>
+  return `${index}
     <span class="card-symbol">${cardIcon(card)}</span>
     <span class="card-center-rank" aria-hidden="true">${rankText(card.rank)}</span>
     ${modifier ? `<svg class="card-modifier ${modifier}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -133,26 +139,32 @@ function hero() {
   const image = `${import.meta.env.BASE_URL}${room.art}-minimalist.png`
   const addsCard = room.layout === 'ruins'
   const subheading = room.lock ? 'Uncover the Lock card to change all cards to Gold' :
-    addsCard ? 'Uncover the Door card to exit' : 'Clear all cards to defeat the enemy'
-  const protectedDraw = room.damage > 0 && game.dazzled
+    addsCard ? 'Uncover the Door card to exit' : 'Use Trigger to reduce enemy HP to 0'
   const hpChange = room.damage < 0 ? `+${-room.damage}` : `-${room.damage}`
-  const drawNote = addsCard ? '+1 card per draw' : protectedDraw ? 'Next draw damage blocked' : `${hpChange} HP per draw`
+  const intent = game.dazzled ? (addsCard ? 'Next extra card blocked' : 'Next attack blocked') :
+    addsCard ? '+1 card per column move' : `${hpChange} HP per column move`
+  const showIntent = game.phase === 'battle' && (addsCard ? game.scenarioDeck.length > 0 : room.damage !== 0)
   return `<section class="encounter" style="--scene:url('${image}')" aria-label="Current encounter">
     <div class="encounter-heading">
       <h2>${room.name}</h2>
       <p class="encounter-subheading">${subheading}</p>
     </div>
-    ${game.phase === 'battle' && (addsCard || room.damage !== 0) ? `<div class="intent ${protectedDraw ? 'protected' : ''}">
-      <strong>${drawNote}</strong></div>` : ''}
+    <div class="encounter-stats">
+      <strong class="scenario-hp" role="meter" aria-label="Scenario HP" aria-valuenow="${game.scenarioHp}"
+        aria-valuemin="0" aria-valuemax="${maxScenarioHp}">${game.scenarioHp}/${maxScenarioHp} HP</strong>
+      ${showIntent ? `<strong class="intent ${game.dazzled ? 'protected' : ''}">${intent}</strong>` : ''}
+    </div>
   </section>`
 }
 
 function stack(cards: Card[], index: number) {
   const card = cards.at(-1)
   const coveredCards = cards.slice(0, -1)
-  const matching = card && canMatch(game, card)
-  const eligible = target === 'dex' ? false : target ? canTarget(game, target, index) : matching
   const draggable = game.phase === 'battle' && !target
+  const eligible = target && target !== 'dex' && canTarget(game, target, index)
+  const clickable = eligible || (draggable && card && isSpecial(card))
+  const tag = clickable ? 'button' : 'div'
+  const highlight = target ? eligible ? 'target' : 'muted-card' : canPlaceActive(game, index) ? 'playable' : ''
   const revealed = coveredCards.filter(card => card.revealed).reverse().map(cardLabel)
   const revealedLabel = revealed.length ? ` Behind: ${revealed.join(', ')}.` : ''
   const modifierLabel = card?.modifier ? ` ${modifierIcons[card.modifier].label}.` : ''
@@ -160,10 +172,10 @@ function stack(cards: Card[], index: number) {
     ${coveredCards.map((covered, depth) =>
       `<div class="card behind ${covered.revealed ? `face ${covered.joker ? 'joker' : covered.suit}` : 'back'}" style="--level:${depth}" aria-hidden="true">
         ${covered.revealed ? face(covered) : ''}</div>`).join('')}
-    ${card ? `<button class="card face ${card.joker ? 'joker' : card.suit} ${eligible ? target ? 'target' : 'match' : 'muted-card'}"
-      data-action="card-${index}" draggable="${draggable}" ${eligible || draggable ? '' : 'disabled'}
+    ${card ? `<${tag} class="card face ${card.joker ? 'joker' : card.suit} ${highlight}"
+      ${clickable ? `data-action="card-${index}"` : 'role="img"'} draggable="${draggable}"
       aria-label="${target && eligible ? powers[target].name + ': ' : ''}${cardLabel(card)}.${modifierLabel} Column ${index + 1}, ${coveredCards.length} covered.${revealedLabel}">
-      ${face(card)}</button>` : `<div class="card vacant" aria-label="Empty column ${index + 1}">◇</div>`}
+      ${face(card)}</${tag}>` : `<div class="card vacant ${highlight}" aria-label="Empty column ${index + 1}">◇</div>`}
   </div>`
 }
 
@@ -171,15 +183,17 @@ function board() {
   const room = encounters[game.stage]
   const drawLabel = room.layout === 'ruins' ? 'Draw from the player deck' : 'Draw from the guardian deck'
   const canDraw = game.phase === 'battle' && drawPile(game).length > 0
+  const active = game.active
   return `<section class="panel board" aria-label="Card table">
     <div class="tableau" style="--layers:${room.rows - 1}">${game.tableau.map(stack).join('')}</div>
     <div class="play-area">
       ${health()}
       <button class="card back stock" data-action="draw" aria-label="${drawLabel}"
         ${canDraw ? '' : 'disabled'}><span aria-hidden="true">✺</span></button>
-      <div class="card face active ${game.active.joker ? 'joker' : game.active.suit}" role="img" aria-label="Active card: ${cardLabel(game.active)}">${face(game.active)}</div>
+      ${active ? `<div class="card face active ${active.joker ? 'joker' : active.suit}" draggable="${game.phase === 'battle' && !target}"
+        role="img" aria-label="Draw card: ${cardLabel(active)}. Drag onto a highlighted column.">${face(active)}</div>` :
+        '<div class="card vacant" role="img" aria-label="Draw pile empty">◇</div>'}
       <div class="gold-coin" role="img" aria-label="${game.gold} gold">${game.gold}</div>
-      <div class="streak">STREAK <b>${game.streak}/${game.best}</b></div>
     </div>
     <div class="message"><p id="game-notice" class="notice" role="status">${target ? targetPrompt(target) : game.notice}</p>
       ${target ? '<button data-action="cancel-target">Cancel</button>' : ''}</div>
@@ -189,6 +203,7 @@ function board() {
 function targetPrompt(suit: TargetPower | 'dex') {
   const instruction = {
     str: 'Choose an exposed card to remove.',
+    int: 'Choose an exposed card to Trigger.',
     dex: 'Equip: choose another suit icon to give it 1 energy.',
   }
   return instruction[suit]
@@ -239,6 +254,8 @@ function powerBar() {
 }
 
 function render(focus?: string) {
+  dragFrom = undefined
+  touchDrag = undefined
   app.innerHTML = `<header class="shell page-head">
     <h1>Adventure Solitaire</h1>
     <nav aria-label="Game controls"><button data-action="help">Help</button>
@@ -248,7 +265,7 @@ function render(focus?: string) {
   if (focus) {
     const buttons = Array.from(app.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
     const next = buttons.find(button => button.dataset.action === focus) ??
-      app.querySelector<HTMLButtonElement>('.target, .match, [data-action="draw"]:not(:disabled)')
+      app.querySelector<HTMLButtonElement>('.target, [data-action="draw"]:not(:disabled)')
     next?.focus({ preventScroll: true })
   }
 }
@@ -271,11 +288,11 @@ function showPhase() {
       <button class="primary" data-action="advance">Go through it</button></div>`, true)
   }
   if (game.phase === 'victory') {
-    modal('The gate is open', `<p>Your longest streak was ${game.best}.</p>
+    modal('The gate is open', `<p>You collected ${game.gold} gold.</p>
       <button class="primary" data-action="start">Play again</button>`, true)
   }
   if (game.phase === 'defeat') {
-    modal('Run ended', `<p>${game.notice} Your longest streak was ${game.best}.</p>
+    modal('Run ended', `<p>${game.notice} You collected ${game.gold} gold.</p>
       <button class="primary" data-action="start">Try again</button>`, true)
   }
 }
@@ -308,16 +325,20 @@ document.addEventListener('click', event => {
   const action = button.dataset.action!
   if (action === 'help') {
     modal('How to play', `<ol>
-      <li>Click an exposed card one rank above or below the active card. Each suit has A and 2 through 19. An Ace matches both 19 and 2. Clear all seven columns to win an encounter.</li>
-      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 19–18 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
-      <li>Matching or drawing a suited card, including the opening card, earns 1 energy of its suit. Each power button shows the energy you have and the amount it costs. Equip gives another suit 1 energy. Tap that suit’s icon to choose it.</li>
-      <li>Tap a suit to activate its power. Choose an exposed card to remove with Strike. Cleave and Perceive activate immediately. Recover heals 1 HP. Dazzle protects your next draw.</li>
-      <li>A shield absorbs the first match or Strike. A blood drop costs 1 HP on a match. Strike removes blood-drop cards safely.</li>
-      <li>A flame costs 1 HP the first time it reaches the top of a column and on each draw that leaves it exposed. In Ancient Ruins, draws place a card on a random column.</li>
-      <li>Jokers match any card. The Fool becomes the active card and matches any card next. The Door lets you leave for the next encounter.</li>
-      <li>In Treasure Chest, uncover and click the Lock to give the remaining cards from the opening tableau a Coin modifier. Collect a Coin-marked card for 1 extra gold. Collecting it out of rank order breaks your streak.</li>
-      <li>Every draw breaks your streak and can cost HP. You start the run with 10 HP.</li>
-      <li>Each match after the fifth earns gold equal to your current streak minus five.</li>
+      <li>Reduce the scenario’s ${maxScenarioHp} HP to 0 with Trigger. If the tableau runs out of cards while the scenario has HP left, you lose the run. The Door lets you leave early.</li>
+      <li>Drag the face-up draw card onto a highlighted column or press 1–7 to choose a column. Place it on a card one rank higher or in an empty column. A goes on 2 and 9 goes on A.</li>
+      <li>Placing the draw card automatically draws the next one if available. Click the face-down stock or press D to skip a card. Drawing and placing draw cards are safe.</li>
+      <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
+      <li>Each suited card you move adds 1 energy to its Power button. Moving two Int cards and one Str card earns 2 Int and 1 Str. Drawing a card also earns 1 energy of its suit.</li>
+      <li>Moving cards between columns triggers one guardian attack or adds one scenario card to a random column, regardless of stack size. Dazzle blocks the next attack or extra card.</li>
+      <li>Tap a suit to activate its power. Strike removes a card. Perceive reveals hidden cards. Recover heals 1 HP. Equip gives 1 energy to another suit you choose.</li>
+      <li>Tap Trigger, then an exposed card. Remove it for 1 Attack Damage. Keep removing face-up cards one rank higher in that column. Each adds 1 more damage than the last, so four cards deal 1 + 2 + 3 + 4 = 10 damage.</li>
+      <li>Remove one extra card, even face down. The next rank doubles the total. Any other rank halves it, rounded down. If the column ends or you reach a shield, Door or Lock, keep the damage so far. Subtract the total from scenario HP.</li>
+      <li>A shield absorbs the first Strike and stops Trigger. Blood drops are harmless when stacking or using powers.</li>
+      <li>A flame costs 1 HP when first exposed and on each move between columns that leaves it exposed.</li>
+      <li>Drag the Fool onto a sequence to fill the next rank. For example, put it on a 7 as a 6, then add a 5. Trigger counts the Fool as the next rank, even on the final pull.</li>
+      <li>Click an exposed Door to leave early. In Treasure Chest, click the Lock to give the remaining cards from the opening tableau a Coin modifier. Use Strike on a Coin-marked card for 1 extra gold.</li>
+      <li>You start the run with 10 HP.</li>
     </ol><button class="primary" data-action="close">Back to game</button>`)
     return
   }
@@ -344,7 +365,7 @@ document.addEventListener('click', event => {
   if (action.startsWith('card-')) {
     const column = Number(action.slice(5))
     if (target === 'dex') return
-    return useActiveAction(target ? cast(game, target, column) : match(game, column), action)
+    return useActiveAction(target ? cast(game, target, column) : openSpecial(game, column), action)
   }
   if (action.startsWith('power-')) {
     const suit = action.slice(6) as Suit
@@ -363,21 +384,32 @@ document.addEventListener('click', event => {
       target = 'dex'
       return render('power-str')
     }
-    if (suit !== 'str') return useActiveAction(cast(game, suit), action)
+    if (suit !== 'str' && suit !== 'int') return useActiveAction(cast(game, suit), action)
     target = suit
     render()
     app.querySelector<HTMLButtonElement>('.target')?.focus()
   }
 })
 
+function dragSource(card: HTMLElement): DragSource {
+  return card.classList.contains('active') ? 'active' : Number(card.closest<HTMLElement>('[data-column]')?.dataset.column)
+}
+
+function dropCard(from: DragSource, to: number) {
+  if (target) return
+  const moved = from === 'active' ? placeActive(game, to) : moveColumn(game, from, to)
+  if (moved) return useActiveAction(true, `card-${to}`)
+  game.notice = from === to ? 'Move canceled.' : 'The cards cannot move to that column.'
+  render()
+}
+
 app.addEventListener('dragstart', event => {
   if (!(event.target instanceof Element) || !event.dataTransfer) return
-  const card = event.target.closest('.card[draggable="true"]')
-  const column = card?.closest<HTMLElement>('[data-column]')
-  if (!column) return
-  dragFrom = Number(column.dataset.column)
+  const card = event.target.closest<HTMLElement>('.card[draggable="true"]')
+  if (!card || touchDrag) return event.preventDefault()
+  dragFrom = dragSource(card)
   event.dataTransfer.effectAllowed = 'move'
-  event.dataTransfer.setData('text/plain', `Column ${dragFrom + 1}`)
+  event.dataTransfer.setData('text/plain', dragFrom === 'active' ? 'Draw card' : `Column ${dragFrom + 1}`)
 })
 
 app.addEventListener('dragover', event => {
@@ -393,15 +425,49 @@ app.addEventListener('drop', event => {
   event.preventDefault()
   const from = dragFrom
   dragFrom = undefined
-  const to = Number(destination.dataset.column)
-  if (moveColumn(game, from, to)) return useActiveAction(true, `card-${to}`)
-  game.notice = from === to ? 'Move canceled.' : 'The cards cannot move to that column.'
-  render(`card-${from}`)
+  dropCard(from, Number(destination.dataset.column))
 })
 
 app.addEventListener('dragend', () => {
   dragFrom = undefined
 })
+
+// Touch screens don't consistently start native drag events.
+app.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'mouse' || !event.isPrimary || !(event.target instanceof Element)) return
+  const card = event.target.closest<HTMLElement>('.card[draggable="true"]')
+  if (!card) return
+  card.setPointerCapture(event.pointerId)
+  touchDrag = { card, id: event.pointerId, x: event.clientX, y: event.clientY }
+})
+
+app.addEventListener('pointermove', event => {
+  if (touchDrag?.id !== event.pointerId) return
+  const { card, x, y } = touchDrag
+  const dx = event.clientX - x
+  const dy = event.clientY - y
+  if (!card.classList.contains('dragging') && Math.hypot(dx, dy) < 6) return
+  card.classList.add('dragging')
+  card.style.transform = `translate(${dx}px, ${dy}px)`
+})
+
+// Don't let a drag become a swipe that consumes the next tap.
+app.addEventListener('touchmove', event => {
+  if (touchDrag?.card.classList.contains('dragging') && event.cancelable) event.preventDefault()
+}, { passive: false })
+
+function endTouchDrag(event: PointerEvent) {
+  if (touchDrag?.id !== event.pointerId) return
+  const { card } = touchDrag
+  touchDrag = undefined
+  if (!card.classList.contains('dragging')) return
+  const destination = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-column]')
+  card.classList.remove('dragging')
+  card.style.transform = ''
+  if (event.type === 'pointerup' && destination) dropCard(dragSource(card), Number(destination.dataset.column))
+}
+app.addEventListener('pointerup', endTouchDrag)
+app.addEventListener('pointercancel', endTouchDrag)
 
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.repeat || dialogs.querySelector('dialog[open]')) return
@@ -412,6 +478,9 @@ document.addEventListener('keydown', event => {
     return render(focus)
   }
   if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button')) return
+  if (game.active && !target && /^[1-7]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    return dropCard('active', Number(event.key) - 1)
+  }
   if ((event.code === 'KeyD' || event.code === 'Space') && !event.ctrlKey && !event.altKey && !event.metaKey && draw(game)) {
     event.preventDefault()
     useActiveAction(true, 'draw')
