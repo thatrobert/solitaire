@@ -1,7 +1,8 @@
 ﻿import './style.css'
 import {
-  advance, canPlaceActive, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, isSpecial, maxHp,
-  maxScenarioHp, moveColumn, newGame, openSpecial, placeActive, powers, rankText, restoreLegacyRanks, stayInEncounter, suits,
+  advance, canPlaceActive, canPower, canTarget, cast, columns, draw, drawPile, encounters, equip, guardianModifierChance,
+  isSpecial, maxHp, maxScenarioHp, moveColumn, newGame, openSpecial, placeActive, powers, rankText,
+  removeDisabledModifiers, restoreLegacyRanks, stayInEncounter, suits,
 } from './game.ts'
 import type { Card, CardModifier, Game, Joker, Suit, TargetPower } from './game.ts'
 
@@ -105,6 +106,7 @@ try {
     const saved = JSON.parse(raw) as Game
     if (saved.tableau?.length === columns && encounters[saved.stage]) {
       if (current === null) restoreLegacyRanks(saved)
+      removeDisabledModifiers(saved)
       saved.scenarioHp ??= maxScenarioHp
       if (saved.notice === 'Match an exposed card one rank above or below the active card.') saved.notice = game.notice
       game = saved
@@ -142,7 +144,7 @@ function hero() {
     addsCard ? 'Uncover the Door card to exit' : 'Use Trigger to reduce enemy HP to 0'
   const hpChange = room.damage < 0 ? `+${-room.damage}` : `-${room.damage}`
   const intent = game.dazzled ? (addsCard ? 'Next extra card blocked' : 'Next attack blocked') :
-    addsCard ? '+1 card per column move' : `${hpChange} HP per column move`
+    addsCard ? '+1 card per draw or move' : `${hpChange} HP per draw or move`
   const showIntent = game.phase === 'battle' && (addsCard ? game.scenarioDeck.length > 0 : room.damage !== 0)
   return `<section class="encounter" style="--scene:url('${image}')" aria-label="Current encounter">
     <div class="encounter-heading">
@@ -202,7 +204,7 @@ function board() {
 
 function targetPrompt(suit: TargetPower | 'dex') {
   const instruction = {
-    str: 'Choose an exposed card to remove.',
+    str: 'Choose a card to Slash. The top cards to its left and right are hit too.',
     int: 'Choose an exposed card to Trigger.',
     dex: 'Equip: choose another suit icon to give it 1 energy.',
   }
@@ -327,17 +329,20 @@ document.addEventListener('click', event => {
     modal('How to play', `<ol>
       <li>Reduce the scenario’s ${maxScenarioHp} HP to 0 with Trigger. If the tableau runs out of cards while the scenario has HP left, you lose the run. The Door lets you leave early.</li>
       <li>Drag the face-up draw card onto a highlighted column or press 1–7 to choose a column. Place it on a card one rank higher or in an empty column. A goes on 2 and 9 goes on A.</li>
-      <li>Placing the draw card automatically draws the next one if available. Click the face-down stock or press D to skip a card. Drawing and placing draw cards are safe.</li>
+      <li>Placing the draw card automatically draws the next one if available. Click the face-down stock or press D to skip a card.</li>
       <li>Drag an exposed card onto another column to move the longest visible countdown that fits, regardless of suit. Move 5–4–3 onto a 6, or 9–8 onto an A. An empty column accepts any single exposed card or countdown. An invalid drop cancels the move.</li>
       <li>Each suited card you move adds 1 energy to its Power button. Moving two Int cards and one Str card earns 2 Int and 1 Str. Drawing a card also earns 1 energy of its suit.</li>
-      <li>Moving cards between columns triggers one guardian attack or adds one scenario card to a random column, regardless of stack size. Dazzle blocks the next attack or extra card.</li>
-      <li>Tap a suit to activate its power. Strike removes a card. Perceive reveals hidden cards. Recover heals 1 HP. Equip gives 1 energy to another suit you choose.</li>
+      <li>Each draw after the opening deal, including an automatic draw, triggers one guardian attack or adds one scenario card to a random column if available. Moving cards between columns has the same effect, regardless of stack size. Dazzle blocks the next attack or extra card.</li>
+      <li>Tap a suit to activate its power. Perceive reveals hidden cards. Recover heals 1 HP. Equip gives 1 energy to another suit you choose.</li>
+      <li>Slash costs 2 Str. Select an exposed card to remove it and the top card of each adjacent column. Each suited card removed gives 1 energy of its suit. Slash can remove Doors but leaves Locks in place.</li>
       <li>Tap Trigger, then an exposed card. Remove it for 1 Attack Damage. Keep removing face-up cards one rank higher in that column. Each adds 1 more damage than the last, so four cards deal 1 + 2 + 3 + 4 = 10 damage.</li>
-      <li>Remove one extra card, even face down. The next rank doubles the total. Any other rank halves it, rounded down. If the column ends or you reach a shield, Door or Lock, keep the damage so far. Subtract the total from scenario HP.</li>
-      <li>A shield absorbs the first Strike and stops Trigger. Blood drops are harmless when stacking or using powers.</li>
-      <li>A flame costs 1 HP when first exposed and on each move between columns that leaves it exposed.</li>
+      <li>Remove one extra card, even face down. The next rank doubles the total. Any other rank halves it, rounded down. If the column ends or you reach a Door or Lock, keep the damage so far. Subtract the total from scenario HP.</li>
+      <li>Each suited card Trigger removes adds 1 energy to its Power button. The final card counts even if it misses.</li>
+      ${guardianModifierChance.shield ? '<li>A shield breaks on the first Slash and protects only its own card. Shields also stop Trigger.</li>' : ''}
+      ${guardianModifierChance.drop ? '<li>Blood drops are harmless when stacking or using powers.</li>' : ''}
+      <li>A flame costs 1 HP when first exposed and on each draw or column move that leaves it exposed.</li>
       <li>Drag the Fool onto a sequence to fill the next rank. For example, put it on a 7 as a 6, then add a 5. Trigger counts the Fool as the next rank, even on the final pull.</li>
-      <li>Click an exposed Door to leave early. In Treasure Chest, click the Lock to give the remaining cards from the opening tableau a Coin modifier. Use Strike on a Coin-marked card for 1 extra gold.</li>
+      <li>Click an exposed Door to leave early. In Treasure Chest, click the Lock to give the remaining cards from the opening tableau a Coin modifier. Slash earns 1 extra gold for each Coin-marked card it removes.</li>
       <li>You start the run with 10 HP.</li>
     </ol><button class="primary" data-action="close">Back to game</button>`)
     return
